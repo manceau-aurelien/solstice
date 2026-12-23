@@ -1,6 +1,6 @@
 'use strict';
 /* SOLSTICE — toutes les données chiffrées sauf les champions (champions.js). Distances en mètres, durées en secondes, vitesses en m/s. */
-const PROTOCOLE = 5, TPS = 30, DT = 1 / 30, sec = s => Math.round(s * TPS), INF = 1e9;
+const PROTOCOLE = 6, TPS = 30, DT = 1 / 30, sec = s => Math.round(s * TPS), INF = 1e9;
 const NOMS_EQ = ['Aube', 'Crépuscule'], NIV_MAX = 18;
 const ROLES = ['haut', 'jungle', 'milieu', 'bas', 'soutien'];
 const NOMS_ROLES = { haut: 'Voie du haut', jungle: 'Jungle', milieu: 'Voie du milieu', bas: 'Tireur (bas)', soutien: 'Soutien (bas)' };

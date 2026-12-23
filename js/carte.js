@@ -161,20 +161,28 @@ const Carte = (() => {
     const out = []; let cx = x0, cy = y0, i = 0; while (i < p.length) { let k = -1; for (let j = Math.min(p.length - 1, i + 40); j >= i; j--) if ((j === p.length - 1 || aise(p[j][0], p[j][1])) && ligneLibre(cx, cy, p[j][0], p[j][1], r)) { k = j; break; } if (k < 0) return ch; out.push(p[k]); cx = p[k][0]; cy = p[k][1]; i = k + 1; }
     return longueur(x0, y0, out) <= longueur(x0, y0, ch) + 1e-9 ? out : ch;
   }
-  /* Clic d'un joueur juste derrière un mur : le vrai trajet ferait un grand tour (jusqu'à 28 m au milieu), ce qui ressemble à un personnage
-     qui n'obéit pas. « grandTour » le reconnaît (avis : 1 il fait déjà ce tour, -1 il est arrêté contre le mur ; on ne change pas d'avis pour un rien, sinon il hésite), « auPres » donne le trajet
-     vers le point le plus proche du clic qu'on atteint sans détour. Au-delà de 18 m, ou depuis la mini-carte, on fait le tour normalement. */
+  /* ---- Clic d'un joueur ---- (retours d'Aurélien des 23/12) Le vrai trajet vers un point derrière un mur peut faire un grand tour (jusqu'à 28 m au
+     milieu), et le point libre le plus proche du clic est souvent de l'autre côté du mur : dans les deux cas le personnage semble ne pas obéir.
+     Règle : il va tout droit vers le clic et s'arrête au mur, sans jamais glisser le long. Au-delà de 18 m, ou depuis la mini-carte, trajet complet.
+     avis : 1 il fait déjà ce tour, -1 il est arrêté contre le mur ; on ne change pas d'avis pour un rien, sinon il hésite. */
   function grandTour(x0, y0, ch, avis) { const f = ch[ch.length - 1], D = distP(x0, y0, f[0], f[1]); return D < 18 && longueur(x0, y0, ch) > (avis > 0 ? 1.6 * D + 6 : avis < 0 ? 1.15 * D + 2 : 1.3 * D + 3); }
   function serre(px, py, x, y) { const l = distP(px, py, x, y) || 1, ux = (x - px) / l * .2, uy = (y - py) / l * .2; for (let k = 0; k < 10 && k * .2 < l - .2 && posable(px + ux, py + uy); k++) { px += ux; py += uy; } return [px, py]; }   // jusqu'au pied du mur, vers le clic
-  function auPres(x0, y0, x, y) {
-    const D = distP(x0, y0, x, y), M = D * 1.15 + 2, dep = cellule(x0, y0); marque++; nT = 0; g[dep] = 0; vuN[dep] = marque; pousse(dep, 0); let m = D * D - 0.25, b = -1;
-    while (nT) {
-      const c = tire(); if (ferme[c] === marque) continue; ferme[c] = marque; const ci = c % N, cj = (c / N) | 0, q = d2(ci + .5, cj + .5, x, y); if (q < m) { m = q; b = c; }
-      for (let d = 0; d < 8; d++) { const i = ci + DI[d], j = cj + DJ[d]; if (i < 0 || j < 0 || i >= N || j >= N) continue; const n = j * N + i; if (!ok(n) || ferme[n] === marque) continue; if (d > 3 && (!ok(cj * N + i) || !ok(j * N + ci))) continue; const k = g[c] + (d > 3 ? R2 : 1); if (k > M || vuN[n] === marque && k >= g[n]) continue; g[n] = k; vuN[n] = marque; pousse(n, k); }
+  function toutDroit(x0, y0, x, y) {                   // sur la ligne personnage → clic : le point libre le plus loin qu'on atteint sans détour
+    const l = distP(x0, y0, x, y); let avant = false; for (let t = 0; t < l; t += 0.25) { const px = x + (x0 - x) * t / l, py = y + (y0 - y) * t / l, ici = aise(px, py); if (ici && !avant) { const d = distP(x0, y0, px, py); if (d < 0.3) break; const ch = chemin(x0, y0, px, py); if (longueur(x0, y0, ch) <= 1.12 * d + 1) return ch; } avant = ici; }
+    return [[x0, y0]];                                 // déjà contre le mur : on ne bouge pas
+  }
+  function clic(x0, y0, x, y, avis) {                  // → [trajet, arrêté par un mur ou un bâtiment ?]
+    x = borne(x, 1, COTE - 1); y = borne(y, 1, COTE - 1); const sol = posable(x, y); let b = sol || distP(x0, y0, x, y) >= 18 ? but(x0, y0, x, y) : null;
+    if (!b && obst.some(o => d2(x, y, o.x, o.y) < (o.r + 0.32) * (o.r + 0.32))) b = but(x0, y0, x, y);
+    if (!b) { const a = proche(x, y), q = serre(a[0], a[1], x, y); if (distP(q[0], q[1], x, y) < 1.3) b = q; }   // clic au ras d'un mur : le bord juste à côté
+    if (b) { const ch = chemin(x0, y0, b[0], b[1]); if (!grandTour(x0, y0, ch, avis)) return [ch, !sol]; }
+    const ch = toutDroit(x0, y0, x, y), f = ch[ch.length - 1], D = distP(x0, y0, x, y);
+    if (!sol && distP(x0, y0, f[0], f[1]) < D * 0.4) {   // on longe un mur et le clic tombe plus loin sur sa face : on avance, si c'est presque tout droit
+      const a = proche(x, y), q = serre(a[0], a[1], x, y), d = distP(x0, y0, q[0], q[1]), de = (x - x0) * (q[1] - y0) - (y - y0) * (q[0] - x0);
+      if ((de < 0 ? -de : de) < D * D * 0.2 && distP(q[0], q[1], x, y) < 3) { const c = chemin(x0, y0, q[0], q[1]); if (longueur(x0, y0, c) < d * 1.03 + 0.3) return [c, true]; }
     }
-    if (b < 0) return [[x0, y0]];                      // déjà contre le mur : on ne bouge pas
-    const [px, py] = serre(b % N + .5, ((b / N) | 0) + .5, x, y); return chemin(x0, y0, px, py);
+    return [ch, true];
   }
   function longueur(x0, y0, ch) { let l = 0; for (const p of ch) { l += distP(x0, y0, p[0], p[1]); x0 = p[0]; y0 = p[1]; } return l; }
-  return { G, sdf, pente, herbe, H, riviereD, obstacles, obst, ligneLibre, voit, proche, but, chemin, longueur, grandTour, auPres, serre };
+  return { G, sdf, pente, herbe, H, riviereD, obstacles, obst, ligneLibre, voit, proche, but, chemin, longueur, posable, clic };
 })();
