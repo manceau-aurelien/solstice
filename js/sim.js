@@ -522,4 +522,5 @@ ACT.balise = (e, x) => { balise(e, nb(x.x), nb(x.y)); };
 ACT.ping = (e, x) => { const k = ['aide', 'danger', 'route', 'objectif', 'absent'].includes(x.k) ? x.k : 'route'; S.eq[e.eq].ping = { k, x: nb(x.x), y: nb(x.y), id: x.id | 0, t: S.tick, c: e.id }; ev({ t: 'ping', c: e.id, eq: e.eq, k, x: nb(x.x), y: nb(x.y) }); };
 ACT.mot = (e, x) => { ev({ t: 'mot', c: e.id, m: String(x.m || '').slice(0, 140) }); };
 ACT.danse = e => { if (!e.mort && !e.inc) { ev({ t: 'danse', c: e.id }); e.ordre = null; e.chm = null; } };
+ACT.invs = e => { e.inv.reverse(); ev({ t: 'invs', c: e.id }); };   // échanger les deux sorts d'invocateur
 ACT.auto = (e, x) => { e.auto = x.v ? 1 : 0; if (e.auto && !e.ia) e.ia = {}; };   // un joueur parti : l'ordinateur reprend son champion
