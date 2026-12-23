@@ -65,7 +65,7 @@ function calcStats(e) {
 const MOULE = () => ({ id: 0, t: '', k: '', ch: '', eq: 0, x: 0, y: 0, r: 0, fx: 0, fy: 1, pv: undefined, mana: 0, mort: 0, st: null, b: null, effs: null, vu: 0, cd: 0, arme: 0, armeC: 0, cible: 0, prep: .24, bouge: -9, dash: null, ordre: null, chm: null, inc: null, rev: 0, appel: 0, appelT: 0, mai: 0, fin: 0, epique: 0, maj: 0, retour: 0, colere: 0, voie: 0, et: 0, v: 0, g: 0, dvx: 0, dvy: 0, dvt: 0, nais: 0, _p: null, _sale: false, _att: false });
 function ajoute(o) { const fy = o.fy, e = Object.assign(MOULE(), o); e.fy = fy; e.id = S.nid++; e.effs = e.effs || []; e.fx = e.fx || 0; e.fy = e.fy === undefined ? 1 : e.fy; e.vu = e.vu || 0; e.nais = S.tick; S.ents.push(e); W.m.set(e.id, e); calcStats(e); if (e.pv === undefined) e.pv = e.st.pvm; return e; }
 function nouvellePartie(o) {                          // o : { graine, diff, places: [{ eq, role, ch, nom, humain, inv:[a,b] }] }
-  S = { tick: 0, rng: o.graine | 0, nid: 1, ents: [], proj: [], zones: [], diff: o.diff | 0, vague: 0, fini: -1, sang: 0, eq: [0, 1].map(() => ({ kills: 0, tours: 0, vouivre: 0, vtot: 0, colosse: 0, dragons: 0, ping: null })), camps: [], stats: [] };
+  S = { tick: 0, sel: o.graine & 65535, rng: o.graine | 0, nid: 1, ents: [], proj: [], zones: [], diff: o.diff | 0, vague: 0, fini: -1, sang: 0, eq: [0, 1].map(() => ({ kills: 0, tours: 0, vouivre: 0, vtot: 0, colosse: 0, dragons: 0, ping: null })), camps: [], stats: [] };
   W.m.clear(); W.ev = []; W.ch = [];
   for (const q of [0, 1]) for (const s0 of STRUCT) {
     const s = q ? tourne(s0) : s0, T = s.k === 't' ? TOURS[s.g] : null;
@@ -223,7 +223,12 @@ function glisse(e) {
   const R = 0.45; for (let k = 0; k < 3; k++) { const d = Carte.sdf(e.x, e.y); if (d >= R) break; const [gx, gy] = Carte.pente(e.x, e.y); e.x += gx * (R - d) * 0.8; e.y += gy * (R - d) * 0.8; }
   for (const o of Carte.obst) { const q = d2(e.x, e.y, o.x, o.y), r = o.r + 0.32; if (q < r * r) { const l = Math.sqrt(q) || 0.01; e.x = o.x + (e.x - o.x) / l * r + (l < 0.02 ? r : 0); e.y = o.y + (e.y - o.y) / l * r; } }
 }
-function va(e, x, y) { e.chm = Carte.chemin(e.x, e.y, x, y); }
+function va(e, x, y) {
+  const b = Carte.but(e.x, e.y, x, y), n = Carte.chemin(e.x, e.y, b[0], b[1]), c = e.chm;
+  // même but qu'avant : on garde le trajet commencé s'il vaut le nouveau, sinon deux chemins de même longueur (gauche ou droite d'une tour) feraient hésiter sur place
+  if (c && c.length > 1 && n.length > 1) { const f = c[c.length - 1], v = c[c.length - 2]; if (d2(f[0], f[1], b[0], b[1]) < 1.5 && Carte.ligneLibre(e.x, e.y, c[0][0], c[0][1]) && Carte.ligneLibre(v[0], v[1], b[0], b[1]) && Carte.longueur(e.x, e.y, c) < Carte.longueur(e.x, e.y, n) + 1.2) { c[c.length - 1] = b; return; } }
+  e.chm = n;
+}
 function vise(e, x, y) { const l = distP(e.x, e.y, x, y); if (l > 0.01) { e.fx = (x - e.x) / l; e.fy = (y - e.y) / l; } }
 function suit(e, vit) {
   let r = vit * DT; const ax = e.x, ay = e.y;
@@ -468,10 +473,13 @@ function separe() {                                   // les corps ne se superpo
 function pas(actions) {
   W.ev = []; if (S.fini >= 0) { S.tick++; return; }
   S.tick++;
-  for (const x of actions || []) { const e = E(x.c); if (e && e.t === 'c' && Object.hasOwn(ACT, x.a)) ACT[x.a](e, x); }
-  majVagues(); majCamps(); if (typeof pense === 'function') for (const e of W.ch) if (!e.hum || e.auto) pense(e);
+  for (const x of actions || []) { const e = E(x.c); if (e && e.t === 'c' && Object.hasOwn(ACT, x.a)) { if (e.auto && x.a !== 'auto') e.auto = 0; ACT[x.a](e, x); } }   // un joueur qui agit reprend toujours la main
+  majVagues(); majCamps();
+  /* équité : qui agit en premier est tiré au sort à chaque pas. Surtout pas un pas sur deux : les cadences d'attaque sont souvent paires,
+     et le même camp frapperait alors toujours le premier. */
+  const inverse = hash2(S.tick, S.sel) < .5; if (typeof pense === 'function') for (let i = 0; i < W.ch.length; i++) { const e = W.ch[inverse ? W.ch.length - 1 - i : i]; if (!e.hum || e.auto) pense(e); }
   for (const e of S.ents) { if (e.mort && e.t !== 'c') { if (e.t === 'i' && S.tick >= e.rep) { e.mort = 0; e.pv = e.st.pvm; majStruct(); ev({ t: 'annonce', k: 'sanctuaire', eq: e.eq }); } continue; } majEffets(e); if (e.t === 'c' || e.effs.length || e._sale || S.tick % 30 === e.id % 30) { e._sale = e.effs.length > 0; calcStats(e); } }
-  const L = S.ents.slice(); if (S.tick & 1) L.reverse();   // équité : personne ne frappe toujours en premier
+  const L = S.ents.slice(); if (inverse) L.reverse();
   for (const e of L) {
     if (e.t === 'c') majChamp(e); else if (e.mort) continue; else if (e.t === 's') majSbire(e); else if (e.t === 't') majTour(e); else if (e.t === 'm') majMonstre(e);
     else if (e.t === 'v') { if (S.tick >= e.fin) { e.mort = 1; ev({ t: 'mort', c: e.id, k: e.k, tt: 'v', x: e.x, y: e.y }); } else INVO[e.k].tick(e); } else if (e.t === 'b') { if (S.tick >= e.fin) e.mort = 1; } else if (e.b.rpv) e.pv = Math.min(e.st.pvm, e.pv + e.b.rpv * DT);

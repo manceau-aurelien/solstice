@@ -2,6 +2,8 @@
 /* SOLSTICE — les joueurs de l'ordinateur. Ils passent par les mêmes actions que les humains et ne voient que ce que leur camp voit.
    Tout ce qu'un bot retient est dans e.ia (transmis avec l'état) ; le plan de chaque camp est dans S.eq[camp].plan. */
 const diffDe = e => S.eq[e.eq].humains && !e.hum ? DIFFS[Math.max(1, Math.min(2, S.diff))] : DIFFS[S.diff];   // les alliés des joueurs restent toujours corrects
+/* tirage propre à chaque partie (S.sel) : sans lui, chaque bot aurait les mêmes « coups de chance » aux mêmes minutes dans toutes les parties, et un camp serait favorisé */
+const hasard = (a1, b1) => hash2((a1 | 0) + S.sel * 13, b1 + S.sel);
 const VOIE_DE = { haut: 0, milieu: 1, bas: 2, soutien: 2, jungle: -1 };
 const reducP = (e, c, v) => { const d = Math.max(0, c.st.arm * (1 - e.st.penA / 100) - e.st.let); return v * 100 / (100 + d) * c.st.dr; };
 const reducM = (e, c, v) => { const d = Math.max(0, c.st.res * (1 - e.st.penR / 100) - e.st.penRf); return v * 100 / (100 + d) * c.st.dr; };
@@ -82,12 +84,12 @@ function planCamp(q) {
   // objectifs neutres
   for (const k of ['colosse', 'vouivre']) { const c = S.camps.find(z => z.k === k); if (c.rep) continue; const b = E(c.ids[0]); if (!b) continue; const pres = vie.filter(e => distP(e.x, e.y, c.x, c.y) < 45), ep = leur.filter(e => voitEq(q, e) && distP(e.x, e.y, c.x, c.y) < 30).length, inc = leur.filter(e => !voitEq(q, e)).length;
     const deja = b.pv < b.st.pvm * .7 && pres.some(e => distP(e.x, e.y, c.x, c.y) < 9), min = k === 'colosse' ? (leur.length <= 2 ? 3 : 4) : m < 9 ? 2 : 3, niv = vie.length ? vie.reduce((t, e) => t + e.niv, 0) / vie.length : 0; if (niv < (k === 'colosse' ? 12 : 5)) continue;
-    if (deja || pres.length >= min && pres.length >= ep + (inc > 3 ? 1 : 0) && av > (k === 'colosse' ? 1.15 : .9) && hash2(S.tick / sec(20) | 0, q + 5) < (k === 'colosse' ? .55 : .7)) { P.k = k; const l = libres().filter(e => distP(e.x, e.y, c.x, c.y) < 55 && e.pv > e.st.pvm * .5).sort((x, y) => distP(x.x, x.y, c.x, c.y) - distP(y.x, y.y, c.x, c.y) || x.id - y.id); for (const e of l.slice(0, k === 'colosse' ? 5 : 4)) P.as[e.id] = { k: 'epique', id: b.id, x: c.x, y: c.y }; break; } }
+    if (deja || pres.length >= min && pres.length >= ep + (inc > 3 ? 1 : 0) && av > (k === 'colosse' ? 1.15 : .9) && hasard(S.tick / sec(20) | 0, q + 5) < (k === 'colosse' ? .55 : .7)) { P.k = k; const l = libres().filter(e => distP(e.x, e.y, c.x, c.y) < 55 && e.pv > e.st.pvm * .5).sort((x, y) => distP(x.x, x.y, c.x, c.y) - distP(y.x, y.y, c.x, c.y) || x.id - y.id); for (const e of l.slice(0, k === 'colosse' ? 5 : 4)) P.as[e.id] = { k: 'epique', id: b.id, x: c.x, y: c.y }; break; } }
   // regroupement : passé la phase de voies, ou quand l'adversaire est diminué
   const ouvert = m > 13 || T.tours >= 4 || S.eq[1 - q].tours >= 4, sup = vie.length - leur.length;
   if (ouvert || sup >= 2 && m > 7) {
     let best = -1, bv = -1e9; for (let v = 0; v < 3; v++) { const st = cibleVoie(q, v); if (!st) continue; const pr = S.ents.reduce((t, c) => t + (c.t === 's' && c.voie === v && !c.mort && dist(c, st) < 24 ? (c.eq === q ? 1 : -.7) : 0), 0); const val = pr + (v === 1 ? 2.5 : 0) + (st.t === 'n' ? 14 : st.g === 4 ? 9 : st.t === 'i' ? 7 : st.g === 3 ? 4 : st.g === 1 ? 3 : 2) - (P.voie === v ? -3 : 0) - st.pv / st.st.pvm * 2; if (val > bv) { bv = val; best = v; } }
-    P.voie = best; const g = libres(); const tot = m > 19 || sup >= 2; for (const e of g) { const split = e.role === 'haut' && !tot; P.as[e.id] = { k: 'pousse', voie: split ? (hash2(S.tick / sec(75) | 0, e.id) < .5 ? 0 : 2) : best, tous: tot ? 1 : 0 }; if (e.role === 'jungle' && !tot && hash2(S.tick / sec(40) | 0, e.id) < .5) delete P.as[e.id]; } P.presse = sup >= 2 || av > 1.5 ? 1 : 0;
+    P.voie = best; const g = libres(); const tot = m > 19 || sup >= 2; for (const e of g) { const split = e.role === 'haut' && !tot; P.as[e.id] = { k: 'pousse', voie: split ? (hasard(S.tick / sec(75) | 0, e.id) < .5 ? 0 : 2) : best, tous: tot ? 1 : 0 }; if (e.role === 'jungle' && !tot && hasard(S.tick / sec(40) | 0, e.id) < .5) delete P.as[e.id]; } P.presse = sup >= 2 || av > 1.5 ? 1 : 0;
   } else P.presse = 0;
   // les signaux des joueurs passent avant tout
   const g = T.ping; if (g && S.tick - g.t < sec(g.k === 'objectif' ? 28 : 12)) { const l = vie.filter(e => !e.hum && e.pv > e.st.pvm * .35).sort((x, y) => distP(x.x, x.y, g.x, g.y) - distP(y.x, y.y, g.x, g.y) || x.id - y.id);
@@ -134,12 +136,12 @@ function pense(e) {
     if (e.ch === 'vesper' && !tue && rap < 1.4) eng = false;
     const x = { d, tue, n: en.length, nA: al.length, eng }; const bagarre = eng || e.dern && S.tick - e.dern.t < 45 && rap > .8;
     if (bagarre && d < Math.max(10, e.st.portee + 4)) { if (S.tick - (I.vuT || 0) > 90) I.vu0 = S.tick; I.vuT = S.tick; if (S.tick - I.vu0 >= D.reac * TPS) { combat(e, cible, x); return; } }
-    else if (d < 10.5 && maR > .42 && !(tc && !co) && hash2(S.tick / 24 | 0, e.id) < .5 * D.agr) { if (COMBAT[e.ch](e, cible, { ...x, eng: false, tue: false })) return; }
-    if (d < e.st.portee + 1.4 && e.st.portee > 3 && !tc && S.tick >= e.cd && !(e.role === 'bas' && sbireAPrendre(e)) && hash2(S.tick / 40 | 0, e.id + 7) < .55 * D.agr) { tape(e, cible); return; }
+    else if (d < 10.5 && maR > .42 && !(tc && !co) && hasard(S.tick / 24 | 0, e.id) < .5 * D.agr) { if (COMBAT[e.ch](e, cible, { ...x, eng: false, tue: false })) return; }
+    if (d < e.st.portee + 1.4 && e.st.portee > 3 && !tc && S.tick >= e.cd && !(e.role === 'bas' && sbireAPrendre(e)) && hasard(S.tick / 40 | 0, e.id + 7) < .55 * D.agr) { tape(e, cible); return; }
   }
   if (e.ch === 'liora' && pret(e, 3)) for (const c of W.ch) if (c.eq !== e.eq && !c.mort && voitEq(e.eq, c) && visable(c) && dist(e, c) < 60 && vieEff(c) < reducP(e, c, f$(e, 3).d(e, e.sorts[3].n) * 1.2) * .9) { const [x, y] = lead(e, c, 30, .75); if (jette(e, 3, x, y)) return; }
   if (e.ch === 'orme' || e.ch === 'naia') if (soutient(e, 2)) return; if (e.ch === 'naia' && pret(e, 1) && maR > .5) { const q = allies(e.eq, e.x, e.y, 8).find(q => q.pv < q.st.pvm * .55); if (q && jette(e, 1, q.x, q.y)) return; }
-  if (e.bal.n > 0 && S.tick % 40 === e.id % 40 && (e.role === 'soutien' || e.role === 'jungle' || hash2(S.tick / 600 | 0, e.id) < .3)) for (const [x, y] of LIEUX_BALISE) if (distP(x, y, e.x, e.y) < 7 && !S.ents.some(b => b.t === 'b' && b.eq === e.eq && !b.mort && distP(b.x, b.y, x, y) < 9)) { balise(e, x, y); break; }
+  if (e.bal.n > 0 && S.tick % 40 === e.id % 40 && (e.role === 'soutien' || e.role === 'jungle' || hasard(S.tick / 600 | 0, e.id) < .3)) for (const [x, y] of LIEUX_BALISE) if (distP(x, y, e.x, e.y) < 7 && !S.ents.some(b => b.t === 'b' && b.eq === e.eq && !b.mort && distP(b.x, b.y, x, y) < 9)) { balise(e, x, y); break; }
 
   // ce que demande le plan
   if (as) {
@@ -161,19 +163,19 @@ function combat(e, c, x) {
   if (e.arme) return; const dist2 = e.st.portee > 3;
   if (dist2) {                                       // tirer, puis bouger entre deux tirs
     if (S.tick >= e.cd - 2 && x.d <= e.st.portee + 1.8) { tape(e, c); return; } const [ux, uy] = fuiteDir(e, c), pro = c.st.portee < 3; const veut = pro ? Math.min(e.st.portee, 5.4) : e.st.portee * .92;
-    if (x.d < veut - .5) avance2(e, e.x + ux * 2.4, e.y + uy * 2.4, .4); else if (x.d > veut + .4 && x.eng) avance2(e, c.x, c.y, .6); else { const s = hash2(S.tick / 30 | 0, e.id) < .5 ? 1 : -1; avance2(e, e.x - uy * 1.6 * s, e.y + ux * 1.6 * s, .5); } return;
+    if (x.d < veut - .5) avance2(e, e.x + ux * 2.4, e.y + uy * 2.4, .4); else if (x.d > veut + .4 && x.eng) avance2(e, c.x, c.y, .6); else { const s = hasard(S.tick / 30 | 0, e.id) < .5 ? 1 : -1; avance2(e, e.x - uy * 1.6 * s, e.y + ux * 1.6 * s, .5); } return;
   }
   if (x.eng || x.d < e.st.portee + 1.6) tape(e, c); else { const [ux, uy] = fuiteDir(e, c); if (x.d < 5) avance2(e, e.x + ux * 3, e.y + uy * 3); }
 }
 function reagitCC(e) { }
 function reagitDanger(e, c, d, pv) {
-  for (let i = 0; i < 2; i++) { const s = e.inv[i]; if (s.cd > S.tick || S.tick - e.coup > 30) continue; if ((s.k === 'soin' || s.k === 'barriere') && pv < .3 && pv > .02) ACT.inv(e, { k: i }); if (s.k === 'eclair' && pv < .22 && d < 5 && S.diff > 0 && hash2(S.tick / 90 | 0, e.id) < .6) { const [ux, uy] = fuiteDir(e, c); ACT.inv(e, { k: i, x: e.x + ux * 5, y: e.y + uy * 5 }); } }
+  for (let i = 0; i < 2; i++) { const s = e.inv[i]; if (s.cd > S.tick || S.tick - e.coup > 30) continue; if ((s.k === 'soin' || s.k === 'barriere') && pv < .3 && pv > .02) ACT.inv(e, { k: i }); if (s.k === 'eclair' && pv < .22 && d < 5 && S.diff > 0 && hasard(S.tick / 90 | 0, e.id) < .6) { const [ux, uy] = fuiteDir(e, c); ACT.inv(e, { k: i, x: e.x + ux * 5, y: e.y + uy * 5 }); } }
   const i = e.objs.findIndex(q => q && q.o === 'sablier' && q.cd <= S.tick); if (i >= 0 && pv < .3 && d < 6 && S.tick - e.coup < 20) ACT.objet(e, { i });
 }
 function esquive(e, D) {
   if (a(e, 'racine') || !D.esquive) return false; const I = e.ia; if (I.esq > S.tick) return true; let fx = 0, fy = 0;
-  for (const p of S.proj) { if (p.eq === e.eq || p.c || p.k === 'aa' || !p.r) continue; const dx = e.x - p.x, dy = e.y - p.y, t = dx * p.dx + dy * p.dy; if (t < 0 || t > 9) continue; const s = dy * p.dx - dx * p.dy, R = p.r + .75; if (s > R || s < -R || hash2(p.id, e.id) > D.esquive || S.tick - p.t0 < D.reac * 12) continue; const c = s >= 0 ? 1 : -1; fx = -p.dy * c; fy = p.dx * c; break; }
-  if (!fx && !fy) for (const z of S.zones) { if (z.eq === e.eq || z.k === 'ombre') continue; const fut = z.a > S.tick, d = distP(e.x, e.y, z.x, z.y); if (d > z.r + .4 || (!fut && !z.pas) || z.k === 'lunes' || z.k === 'cirque' && !fut) continue; if (hash2(z.id, e.id + 3) > D.esquive || fut && S.tick - z.t0 < D.reac * 12) continue; fx = d > .1 ? (e.x - z.x) / d : 1; fy = d > .1 ? (e.y - z.y) / d : 0; break; }
+  for (const p of S.proj) { if (p.eq === e.eq || p.c || p.k === 'aa' || !p.r) continue; const dx = e.x - p.x, dy = e.y - p.y, t = dx * p.dx + dy * p.dy; if (t < 0 || t > 9) continue; const s = dy * p.dx - dx * p.dy, R = p.r + .75; if (s > R || s < -R || hasard(p.id, e.id) > D.esquive || S.tick - p.t0 < D.reac * 12) continue; const c = s >= 0 ? 1 : -1; fx = -p.dy * c; fy = p.dx * c; break; }
+  if (!fx && !fy) for (const z of S.zones) { if (z.eq === e.eq || z.k === 'ombre') continue; const fut = z.a > S.tick, d = distP(e.x, e.y, z.x, z.y); if (d > z.r + .4 || (!fut && !z.pas) || z.k === 'lunes' || z.k === 'cirque' && !fut) continue; if (hasard(z.id, e.id + 3) > D.esquive || fut && S.tick - z.t0 < D.reac * 12) continue; fx = d > .1 ? (e.x - z.x) / d : 1; fy = d > .1 ? (e.y - z.y) / d : 0; break; }
   if (!fx && !fy) return false; let x = e.x + fx * 2.6, y = e.y + fy * 2.6; if (Carte.sdf(x, y) < .4) { x = e.x - fx * 2.6; y = e.y - fy * 2.6; if (Carte.sdf(x, y) < .4) return false; } if (e.arme) return false; I.mx = undefined; avance2(e, x, y); I.esq = S.tick + 9; return true;
 }
 
@@ -182,7 +184,7 @@ function posVoie(v, x, y) { const V = VOIES[NOMS_VOIES[v]]; let b = 0, m = 1e9, 
 function pointVoie(v, s) { const V = VOIES[NOMS_VOIES[v]]; for (let i = 1; i < V.length; i++) { const l = distP(V[i - 1][0], V[i - 1][1], V[i][0], V[i][1]); if (s <= l || i === V.length - 1) { const t = borne(s / l, 0, 1); return [mel(V[i - 1][0], V[i][0], t), mel(V[i - 1][1], V[i][1], t)]; } s -= l; } }
 function degAA(e, c) { let v = reducP(e, c, e.st.ad); return c.t === 'm' && e._p.chasse ? v * 1.25 : v; }
 function sbireAPrendre(e) {
-  const D = diffDe(e); let b = null, m = 1e9; for (const c of S.ents) { if (c.t !== 's' || c.eq === e.eq || c.mort || !voitEq(e.eq, c)) continue; const d = dist(e, c); if (d > e.st.portee + 4) continue; if (hash2(c.id, e.id) > D.cs) continue;
+  const D = diffDe(e); let b = null, m = 1e9; for (const c of S.ents) { if (c.t !== 's' || c.eq === e.eq || c.mort || !voitEq(e.eq, c)) continue; const d = dist(e, c); if (d > e.st.portee + 4) continue; if (hasard(c.id, e.id) > D.cs) continue;
     const t = e.st.portee > 3 ? .25 + d / 20 : .22 + Math.max(0, d - e.st.portee - 1) / e.st.vit; let dps = 0; for (const s of S.ents) if (s.cible === c.id && s.eq === e.eq) dps += s.t === 't' ? 140 : s.st.ad * s.st.as * .8; const pv = c.pv - dps * t; if (pv <= degAA(e, c) && pv > -30) { const q = d + (c.k === 'siege' ? -3 : 0); if (q < m) { m = q; b = c; } } } return b;
 }
 function nettoie(e, c, maR) {                         // vider une vague
@@ -202,7 +204,7 @@ function tientVoie(e, v, maR, rap, tous) {
   // se placer
   let but; if (fA && fE && Math.abs(mA - mE) < 14) but = Math.min(mA - (soutien ? .3 : .2), mE - Math.max(1.5, e.st.portee * .82)); else if (fA) but = mA - 2.2; else if (fE) but = mE - 7.5; else { const t = tourA2(e, v); but = t ? avt(posVoie(v, t.x, t.y)[0]) + 2.5 : avt(monS); }
   if (tous && fA) but = mA - 1.5; let [x, y] = pointVoie(v, avt(but)); for (let i = 0; i < 12; i++) { const t = tourE(e, x, y, .4); if (!t || abriTour(e, t)) break; but -= 1.2; [x, y] = pointVoie(v, avt(but)); }
-  const n = (e.id % 5 - 2) * .75 + (soutien ? 1.4 : 0) + (hash2(S.tick / 70 | 0, e.id) - .5) * 1.8; const [x2, y2] = pointVoie(v, avt(but + 1)), dx = x2 - x, dy = y2 - y, l = Math.sqrt(dx * dx + dy * dy) || 1; x += -dy / l * n * sens; y += dx / l * n * sens; if (Carte.sdf(x, y) < .6) [x, y] = pointVoie(v, avt(but));
+  const n = (e.id % 5 - 2) * .75 + (soutien ? 1.4 : 0) + (hasard(S.tick / 70 | 0, e.id) - .5) * 1.8; const [x2, y2] = pointVoie(v, avt(but + 1)), dx = x2 - x, dy = y2 - y, l = Math.sqrt(dx * dx + dy * dy) || 1; x += -dy / l * n * sens; y += dx / l * n * sens; if (Carte.sdf(x, y) < .6) [x, y] = pointVoie(v, avt(but));
   if (e.arme) return; avance2(e, x, y, .9);
 }
 function tourA2(e, v) { let b = null, m = 9; for (const t of S.ents) if (t.t === 't' && t.eq === e.eq && !t.mort && (t.v === v || t.g === 4) && t.g < m) { m = t.g; b = t; } return b; }

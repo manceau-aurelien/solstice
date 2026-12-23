@@ -81,7 +81,7 @@ const Carte = (() => {
     }
   }
   const ok = c => libre[c] === 1 && bloc[c] === 0;
-  function ligneLibre(x0, y0, x1, y1, r) {
+  function ligneLibre(x0, y0, x1, y1, r = 0.36) {
     const l = distP(x0, y0, x1, y1); if (l < 1e-6) return true; const ux = (x1 - x0) / l, uy = (y1 - y0) / l; let t = 0;
     while (t < l) { const d = sdf(x0 + ux * t, y0 + uy * t) - r; if (d < 0) return false; t += d > 0.35 ? d : 0.35; }
     if (sdf(x1, y1) < r) return false;
@@ -93,18 +93,33 @@ const Carte = (() => {
     while (t < l) { const d = sdf(x0 + ux * t, y0 + uy * t); if (d < -0.35) return false; t += d > 0.5 ? d : 0.5; }
     return true;
   }
-  function proche(x, y) {                              // point praticable le plus proche
-    x = borne(x, 1, COTE - 1); y = borne(y, 1, COTE - 1);
-    const c = (y | 0) * N + (x | 0); if (ok(c) && sdf(x, y) > 0.6) return [x, y];
+  /* MARGE du calcul de trajet : toujours plus petite que celle où le mur repousse le personnage (0,45 dans glisse), sinon un personnage
+     qui frôle un mur se croit dedans et repart en arrière à chaque nouveau clic. */
+  const MARGE = 0.36;
+  function posable(x, y) { if (sdf(x, y) < 0.42) return false; for (const o of obst) if (d2(x, y, o.x, o.y) < (o.r + 0.32) * (o.r + 0.32)) return false; return true; }
+  function cellule(x, y) {                             // case praticable la plus proche
+    const c = (y | 0) * N + (x | 0); if (ok(c)) return c;
     for (let R = 1; R < 40; R++) {
-      let m = 1e9, b = null;
+      let m = 1e9, b = -1;
       for (let j = (y | 0) - R; j <= (y | 0) + R; j++) for (let i = (x | 0) - R; i <= (x | 0) + R; i++) {
         if (i < 0 || j < 0 || i >= N || j >= N) continue; if (j !== (y | 0) - R && j !== (y | 0) + R && i !== (x | 0) - R && i !== (x | 0) + R) continue;
-        if (!ok(j * N + i)) continue; const q = d2(i + .5, j + .5, x, y); if (q < m) { m = q; b = [i + .5, j + .5]; }
+        if (!ok(j * N + i)) continue; const q = d2(i + .5, j + .5, x, y); if (q < m) { m = q; b = j * N + i; }
       }
-      if (b) return b;
+      if (b >= 0) return b;
     }
-    return [COTE / 2, COTE / 2];
+    return (N >> 1) * N + (N >> 1);
+  }
+  function proche(x, y) {                              // point praticable le plus proche
+    x = borne(x, 1, COTE - 1); y = borne(y, 1, COTE - 1); if (posable(x, y)) return [x, y]; const c = cellule(x, y); return [c % N + .5, ((c / N) | 0) + .5];
+  }
+  /* où aller quand on clique en (x, y) depuis (x0, y0) : sur un mur, on reste du côté du personnage au lieu d'en faire le tour,
+     sauf si le clic touche presque l'autre bord */
+  function but(x0, y0, x, y) {
+    x = borne(x, 1, COTE - 1); y = borne(y, 1, COTE - 1); if (posable(x, y)) return [x, y];
+    for (const o of obst) if (d2(x, y, o.x, o.y) < (o.r + 0.32) * (o.r + 0.32)) { const l = distP(x0, y0, o.x, o.y); if (l > 0.1) { const k = (o.r + 0.4) / l, px = o.x + (x0 - o.x) * k, py = o.y + (y0 - o.y) * k; if (posable(px, py)) return [px, py]; } }   // clic sur un bâtiment : on s'arrête devant, de son côté
+    const A = proche(x, y); if (sdf(x, y) > -0.45) return A;
+    const l = distP(x0, y0, x, y); let B = null; for (let t = 0.25; t < l; t += 0.25) { const px = x + (x0 - x) * t / l, py = y + (y0 - y) * t / l; if (posable(px, py) && sdf(px, py) > 0.5) { B = [px, py]; break; } }
+    if (!B || d2(A[0], A[1], B[0], B[1]) < 2) return A; const a = longueur(x0, y0, chemin(x0, y0, A[0], A[1])), b = longueur(x0, y0, chemin(x0, y0, B[0], B[1])); return a > b * 1.2 + 2 ? B : A;
   }
   const g = new Float64Array(N * N), par = new Int32Array(N * N), vuN = new Int32Array(N * N), ferme = new Int32Array(N * N); let marque = 0;
   const tasC = new Int32Array(N * N * 4), tasF = new Float64Array(N * N * 4); let nT = 0;
@@ -115,10 +130,10 @@ const Carte = (() => {
     tasF[i] = f; tasC[i] = c; return r;
   }
   const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1], R2 = 1.4142135623730951;
-  function chemin(x0, y0, x1, y1, r = 0.5) {
+  function chemin(x0, y0, x1, y1, r = MARGE) {
     [x1, y1] = proche(x1, y1);
     if (ligneLibre(x0, y0, x1, y1, r)) return [[x1, y1]];
-    const [sx, sy] = proche(x0, y0), dep = (sy | 0) * N + (sx | 0), arr = (y1 | 0) * N + (x1 | 0), ai = x1 | 0, aj = y1 | 0;
+    const dep = cellule(x0, y0), arr = cellule(x1, y1), ai = arr % N, aj = (arr / N) | 0;
     marque++; nT = 0; g[dep] = 0; par[dep] = -1; vuN[dep] = marque; pousse(dep, 0); let trouve = false;
     while (nT) {
       const c = tire(); if (ferme[c] === marque) continue; ferme[c] = marque; if (c === arr) { trouve = true; break; }
@@ -138,5 +153,5 @@ const Carte = (() => {
     return out;
   }
   function longueur(x0, y0, ch) { let l = 0; for (const p of ch) { l += distP(x0, y0, p[0], p[1]); x0 = p[0]; y0 = p[1]; } return l; }
-  return { G, sdf, pente, herbe, H, riviereD, obstacles, obst, ligneLibre, voit, proche, chemin, longueur };
+  return { G, sdf, pente, herbe, H, riviereD, obstacles, obst, ligneLibre, voit, proche, but, chemin, longueur };
 })();

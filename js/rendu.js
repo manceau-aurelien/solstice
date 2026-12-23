@@ -26,9 +26,10 @@ const Monde = (() => {
     }
     return [t, r, da, sb, ri, om];
   }
-  let S0 = [];
+  let S0 = [], HT = null; const HG = -15, HP = .5, HN = Math.round((COTE + 30) / HP);   // hauteurs du relief affiché
+  const hauteurA = (x, y) => { const u = borne((x - HG) / HP, 0, HN - .001), v = borne((y - HG) / HP, 0, HN - .001), i = u | 0, j = v | 0, a = j * (HN + 1) + i, p = u - i, q = v - j; return (HT[a] * (1 - p) + HT[a + 1] * p) * (1 - q) + (HT[a + HN + 1] * (1 - p) + HT[a + HN + 2] * p) * q; };
   function terrain() {
-    S0 = STRUCT.concat(STRUCT.map(tourne)).filter(s => s.k === 't' && s.g < 4); const g0 = -15, g1 = COTE + 15, pas = .5, N = Math.round((g1 - g0) / pas), H = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = relief(g0 + i * pas, g0 + j * pas);
+    S0 = STRUCT.concat(STRUCT.map(tourne)).filter(s => s.k === 't' && s.g < 4); const g0 = -15, g1 = COTE + 15, pas = .5, N = Math.round((g1 - g0) / pas), H = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = relief(g0 + i * pas, g0 + j * pas); HT = H;
     const T = {}; for (const n of ['herbe', 'terre', 'roche', 'dalles', 'sousbois', 'riviere']) T[n] = { value: image('sol_' + n, true) };
     const m = new THREE.MeshStandardMaterial({ roughness: .93, metalness: 0, envMapIntensity: .5 });
     m.onBeforeCompile = s => {
@@ -133,7 +134,10 @@ const Monde = (() => {
   function dessine(dt) { Modeles.U.uTemps.value += dt; C.sec = Math.max(0, C.sec - dt * 1.4); rd.info.reset(); rd.setRenderTarget(rtA); rd.clear(); rd.render(sc, cam); if (q.bloom) bloom.render(rd, null, rtA, dt, false); final.uniforms.uInv.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse); rd.setRenderTarget(null); R.quad.render(rd); }
   const ray = new THREE.Raycaster(), pl = new THREE.Plane(new V3(0, 1, 0), 0), pI = new V3();
   function auSol(px, py) { ray.setFromCamera(new V2(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2), cam); return ray.ray.intersectPlane(pl, pI) ? [pI.x, -pI.z] : null; }
+  function vise(px, py) {                              // point du relief sous la souris : [x, y]
+    ray.setFromCamera(new V2(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2), cam); const o = ray.ray.origin, d = ray.ray.direction; if (d.y > -.05) return null; let t = (3.4 - o.y) / d.y; const fin = (-.6 - o.y) / d.y; if (t < 0) t = 0; for (; t < fin; t += .12) { const x = o.x + d.x * t, y = -(o.z + d.z * t), z = o.y + d.y * t; if (z <= Math.max(0, hauteurA(x, y))) return [x, y]; } return auSol(px, py);
+  }
   const pE = new V3(); function ecran(x, y, z) { pE.set(x, z, -y).project(cam); return [(pE.x + 1) / 2 * innerWidth, (1 - pE.y) / 2 * innerHeight, pE.z]; }
   function secoue(v) { C.sec = Math.min(.55, Math.max(C.sec, v)); }
-  return Object.assign(R, { init, taille, cadre, ambiance, dessine, brouillard, auSol, ecran, h, relief, cote, poids, secoue, QUAL, C, herbesM, vis, NF }), Object.defineProperty(R, 'final', { get: () => final.uniforms });
+  return Object.assign(R, { init, taille, cadre, ambiance, dessine, brouillard, auSol, vise, ecran, h, relief, cote, poids, secoue, QUAL, C, herbesM, vis, NF }), Object.defineProperty(R, 'final', { get: () => final.uniforms });
 })();
