@@ -18,7 +18,10 @@ const Monde = (() => {
   const sentD = (x, y) => { let m = 99; for (const l of SENTIERS) for (let i = 1; i < l.length; i++) { m = Math.min(m, segD(x, y, l[i - 1][0], l[i - 1][1], l[i][0], l[i][1]), segD(COTE - x, COTE - y, l[i - 1][0], l[i - 1][1], l[i][0], l[i][1])); } return m; };
   function poids(x, y, d) {                           // [terre, roche, dalles, sous-bois], [rivière, ombre au pied des murs]
     const n = bruit(x * .55, y * .55), n2 = bruit(x * 1.7, y * 1.7); let t = 0, r = 0, da = 0, sb = 0, ri = 0, om = 1;
-    if (d <= .05) { r = lisse((1.5 + d) / .9); sb = 1 - r; if (d < -1.2) { r = 0; sb = lisse(.35 + n); } }
+    if (d <= .05) {                                   // les murs se lisent de tous les côtés : vus de dos, leur face est cachée, l'arête claire passe donc sur le dessus
+      const dos = d < -.2 ? borne(Carte.pente(borne(x, 1, COTE - 1), borne(y, 1, COTE - 1))[1] * 1.6, 0, 1) : 0, D = d + dos * .85;
+      r = lisse((1.5 + D) / .9); sb = 1 - r; if (D < -1.2) { r = 0; sb = lisse(.35 + n); } om = D > -.3 && !dos ? mel(.62, 1, lisse((-d + .05) / .3)) : D > -.95 ? 1.22 + dos * .5 : mel(1.22 + dos * .5, .34, lisse((-D - .95) / .7));
+    }
     else {
       const b = Math.min(distP(x, y, 11, 11), distP(COTE - x, COTE - y, 11, 11)); da = lisse((20.5 - b + (n - .5) * 5) / 2.5) * lisse(d * 1.2 - .3); t = lisse((3.5 - voieD(x, y) + (n - .5) * 2.6) / 1.6) * .96; t = Math.max(t, lisse((1.75 - sentD(x, y) + (n - .5) * 2) / 1.3) * .78);
       for (const c of S0) { const k = distP(x, y, c.x, c.y); da = Math.max(da, lisse((2.8 - k + (n2 - .5) * 1.2) / .9) * .95); } for (const c of CAMPS) { const k = Math.min(distP(x, y, c.x, c.y), distP(COTE - x, COTE - y, c.x, c.y)); t = Math.max(t, lisse((c.r - .4 - k + (n - .5) * 2) / 1.4) * .85); } for (const f of Object.values(FOSSES)) t = Math.max(t, lisse((f.r - distP(x, y, f.x, f.y) + n) / 1.2));
@@ -87,6 +90,8 @@ const Monde = (() => {
         else { if (b < .3) put('rocher1', x, y, .5 + a * .55, ry, 1, z - .1); else if (b < .52) put('fougere', x, y, .9 + a * .7, ry, 1, z); else if (b < .62) put(cr > .5 ? 'eclats_1' : 'champi', x, y, .7 + a * .6, ry, 1, z); else if (b < .7) put('souche', x, y, .7 + a * .4, ry, 1, z); else if (b < .85) put(cr > .5 ? 'sapin2' : 'sapin1', x, y, .32 + a * .14, ry, 1, z); }
       } else if (d < -.25 && a < .3 * q.veg) put(b < .5 ? 'rocher3' : 'rocher1', x, y, .5 + b * .5, ry, 1, z - .12);
     }
+    /* parapet : blocs bas sur l'arête des murs vus de dos (la voie est derrière eux), pour qu'on ne clique pas dessus en croyant voir de l'herbe */
+    for (let j = 8; j < COTE * 2 - 8; j++) for (let i = 8; i < COTE * 2 - 8; i++) { const x = i * .5 + (al(i, j, 21) - .5) * .3, y = j * .5 + (al(i, j, 22) - .5) * .3, d = Carte.sdf(x, y); if (d > -.62 || d < -1.02 || Carte.pente(x, y)[1] < .3 || al(i, j, 23) > .62) continue; const b = al(i, j, 24); put(b < .5 ? 'rocher3' : 'rocher1', x, y, b < .5 ? .6 + b * .6 : .16 + b * .12, al(i, j, 25) * 6.28, 1.75 + b * .5, relief(x, y) - .1); }
     const NT = Math.round(COTE / .62); for (let j = 5; j < NT - 4; j++) for (let i = 5; i < NT - 4; i++) {
       const x = i * .62 + (al(i, j, 11) - .5) * .7, y = j * .62 + (al(i, j, 12) - .5) * .7, d = Carte.sdf(x, y); if (d < .08) continue; const rv = Carte.riviereD(x, y), a = al(i, j, 13), b = al(i, j, 14), z = relief(x, y), ry = b * 6.28, cr = cote(x, y);
       if (rv < 4.9) { if (rv < 3.7 && rv > 1.6 && a < .018) put('nenuphar', x, y, .7 + b * .7, ry, 1, -.15); else if (rv > 3.6 && a < .075 && d < 1.8) put('roseau', x, y, .55 + b * .35, ry, 1, z); else if (a > .985) put('rocher3', x, y, .5 + b * .5, ry, 1, z - .05); continue; }

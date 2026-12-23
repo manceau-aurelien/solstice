@@ -150,8 +150,31 @@ const Carte = (() => {
     const pts = []; for (let c = arr; c !== -1; c = par[c]) pts.push([c % N + .5, ((c / N) | 0) + .5]); pts.reverse(); pts[pts.length - 1] = [x1, y1];
     const out = []; let cx = x0, cy = y0, i = 0;
     while (i < pts.length) { let k = i; for (let j = Math.min(pts.length - 1, i + 34); j > i; j--) if (ligneLibre(cx, cy, pts[j][0], pts[j][1], r)) { k = j; break; } out.push(pts[k]); cx = pts[k][0]; cy = pts[k][1]; i = k + 1; }
-    return out;
+    return tend(x0, y0, tend(x0, y0, out, r), r);
+  }
+  /* tend la corde : le trajet de la grille passe trop large autour des tours et des angles, on le coupe au plus court */
+  /* un point de passage doit être plus loin du mur que la distance où celui-ci repousse (0,45), sinon il n'est jamais atteint et on reste collé */
+  const aise = (x, y) => { if (sdf(x, y) < 0.5) return false; for (const o of obst) if (d2(x, y, o.x, o.y) < (o.r + 0.36) * (o.r + 0.36)) return false; return true; };
+  function tend(x0, y0, ch, r) {
+    if (!ligneLibre(x0, y0, ch[0][0], ch[0][1], r)) return ch;   // départ coincé (un sanctuaire renaît sur lui) : garder le premier point, qui est dehors
+    const p = []; let ax = x0, ay = y0; for (const [bx, by] of ch) { const l = distP(ax, ay, bx, by), n = Math.max(1, Math.ceil(l / 0.5)); for (let k = 1; k < n; k++) p.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]); p.push([bx, by]); ax = bx; ay = by; }
+    const out = []; let cx = x0, cy = y0, i = 0; while (i < p.length) { let k = -1; for (let j = Math.min(p.length - 1, i + 40); j >= i; j--) if ((j === p.length - 1 || aise(p[j][0], p[j][1])) && ligneLibre(cx, cy, p[j][0], p[j][1], r)) { k = j; break; } if (k < 0) return ch; out.push(p[k]); cx = p[k][0]; cy = p[k][1]; i = k + 1; }
+    return longueur(x0, y0, out) <= longueur(x0, y0, ch) + 1e-9 ? out : ch;
+  }
+  /* Clic d'un joueur juste derrière un mur : le vrai trajet ferait un grand tour (jusqu'à 28 m au milieu), ce qui ressemble à un personnage
+     qui n'obéit pas. « grandTour » le reconnaît (avis : 1 il fait déjà ce tour, -1 il est arrêté contre le mur ; on ne change pas d'avis pour un rien, sinon il hésite), « auPres » donne le trajet
+     vers le point le plus proche du clic qu'on atteint sans détour. Au-delà de 18 m, ou depuis la mini-carte, on fait le tour normalement. */
+  function grandTour(x0, y0, ch, avis) { const f = ch[ch.length - 1], D = distP(x0, y0, f[0], f[1]); return D < 18 && longueur(x0, y0, ch) > (avis > 0 ? 1.6 * D + 6 : avis < 0 ? 1.15 * D + 2 : 1.3 * D + 3); }
+  function serre(px, py, x, y) { const l = distP(px, py, x, y) || 1, ux = (x - px) / l * .2, uy = (y - py) / l * .2; for (let k = 0; k < 10 && k * .2 < l - .2 && posable(px + ux, py + uy); k++) { px += ux; py += uy; } return [px, py]; }   // jusqu'au pied du mur, vers le clic
+  function auPres(x0, y0, x, y) {
+    const D = distP(x0, y0, x, y), M = D * 1.15 + 2, dep = cellule(x0, y0); marque++; nT = 0; g[dep] = 0; vuN[dep] = marque; pousse(dep, 0); let m = D * D - 0.25, b = -1;
+    while (nT) {
+      const c = tire(); if (ferme[c] === marque) continue; ferme[c] = marque; const ci = c % N, cj = (c / N) | 0, q = d2(ci + .5, cj + .5, x, y); if (q < m) { m = q; b = c; }
+      for (let d = 0; d < 8; d++) { const i = ci + DI[d], j = cj + DJ[d]; if (i < 0 || j < 0 || i >= N || j >= N) continue; const n = j * N + i; if (!ok(n) || ferme[n] === marque) continue; if (d > 3 && (!ok(cj * N + i) || !ok(j * N + ci))) continue; const k = g[c] + (d > 3 ? R2 : 1); if (k > M || vuN[n] === marque && k >= g[n]) continue; g[n] = k; vuN[n] = marque; pousse(n, k); }
+    }
+    if (b < 0) return [[x0, y0]];                      // déjà contre le mur : on ne bouge pas
+    const [px, py] = serre(b % N + .5, ((b / N) | 0) + .5, x, y); return chemin(x0, y0, px, py);
   }
   function longueur(x0, y0, ch) { let l = 0; for (const p of ch) { l += distP(x0, y0, p[0], p[1]); x0 = p[0]; y0 = p[1]; } return l; }
-  return { G, sdf, pente, herbe, H, riviereD, obstacles, obst, ligneLibre, voit, proche, but, chemin, longueur };
+  return { G, sdf, pente, herbe, H, riviereD, obstacles, obst, ligneLibre, voit, proche, but, chemin, longueur, grandTour, auPres, serre };
 })();

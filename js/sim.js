@@ -62,7 +62,7 @@ function calcStats(e) {
 }
 
 /* ---------- création ---------- */
-const MOULE = () => ({ id: 0, t: '', k: '', ch: '', eq: 0, x: 0, y: 0, r: 0, fx: 0, fy: 1, pv: undefined, mana: 0, mort: 0, st: null, b: null, effs: null, vu: 0, cd: 0, arme: 0, armeC: 0, cible: 0, prep: .24, bouge: -9, dash: null, ordre: null, chm: null, inc: null, rev: 0, appel: 0, appelT: 0, mai: 0, fin: 0, epique: 0, maj: 0, retour: 0, colere: 0, voie: 0, et: 0, v: 0, g: 0, dvx: 0, dvy: 0, dvt: 0, nais: 0, _p: null, _sale: false, _att: false });
+const MOULE = () => ({ id: 0, t: '', k: '', ch: '', eq: 0, x: 0, y: 0, r: 0, fx: 0, fy: 1, pv: undefined, mana: 0, mort: 0, st: null, b: null, effs: null, vu: 0, cd: 0, arme: 0, armeC: 0, cible: 0, prep: .24, bouge: -9, bute: -99, dash: null, ordre: null, chm: null, inc: null, rev: 0, appel: 0, appelT: 0, mai: 0, fin: 0, epique: 0, maj: 0, retour: 0, colere: 0, voie: 0, et: 0, v: 0, g: 0, dvx: 0, dvy: 0, dvt: 0, nais: 0, _p: null, _sale: false, _att: false });
 function ajoute(o) { const fy = o.fy, e = Object.assign(MOULE(), o); e.fy = fy; e.id = S.nid++; e.effs = e.effs || []; e.fx = e.fx || 0; e.fy = e.fy === undefined ? 1 : e.fy; e.vu = e.vu || 0; e.nais = S.tick; S.ents.push(e); W.m.set(e.id, e); calcStats(e); if (e.pv === undefined) e.pv = e.st.pvm; return e; }
 function nouvellePartie(o) {                          // o : { graine, diff, places: [{ eq, role, ch, nom, humain, inv:[a,b] }] }
   S = { tick: 0, sel: o.graine & 65535, rng: o.graine | 0, nid: 1, ents: [], proj: [], zones: [], diff: o.diff | 0, vague: 0, fini: -1, sang: 0, eq: [0, 1].map(() => ({ kills: 0, tours: 0, vouivre: 0, vtot: 0, colosse: 0, dragons: 0, ping: null })), camps: [], stats: [] };
@@ -223,12 +223,17 @@ function glisse(e) {
   const R = 0.45; for (let k = 0; k < 3; k++) { const d = Carte.sdf(e.x, e.y); if (d >= R) break; const [gx, gy] = Carte.pente(e.x, e.y); e.x += gx * (R - d) * 0.8; e.y += gy * (R - d) * 0.8; }
   for (const o of Carte.obst) { const q = d2(e.x, e.y, o.x, o.y), r = o.r + 0.32; if (q < r * r) { const l = Math.sqrt(q) || 0.01; e.x = o.x + (e.x - o.x) / l * r + (l < 0.02 ? r : 0); e.y = o.y + (e.y - o.y) / l * r; } }
 }
-function va(e, x, y) {
-  const b = Carte.but(e.x, e.y, x, y), n = Carte.chemin(e.x, e.y, b[0], b[1]), c = e.chm;
+/* pres : clic d'un joueur sur le terrain ou sur une cible, jamais de grand tour. portM : portée, quand un jungler vise un monstre ; hors de
+   portée depuis notre côté du mur, il fait alors le tour. Pour les autres rôles, un clic sur un camp derrière le mur est un clic raté. */
+function va(e, x, y, pres, portM) {
+  let b = Carte.but(e.x, e.y, x, y); const mur = pres && d2(b[0], b[1], x, y) > .01; if (mur) b = Carte.serre(b[0], b[1], x, y); const n = Carte.chemin(e.x, e.y, b[0], b[1]), c = e.chm;
   // même but qu'avant : on garde le trajet commencé s'il vaut le nouveau, sinon deux chemins de même longueur (gauche ou droite d'une tour) feraient hésiter sur place
   if (c && c.length > 1 && n.length > 1) { const f = c[c.length - 1], v = c[c.length - 2]; if (d2(f[0], f[1], b[0], b[1]) < 1.5 && Carte.ligneLibre(e.x, e.y, c[0][0], c[0][1]) && Carte.ligneLibre(v[0], v[1], b[0], b[1]) && Carte.longueur(e.x, e.y, c) < Carte.longueur(e.x, e.y, n) + 1.2) { c[c.length - 1] = b; return; } }
+  if (pres) { const f = c && c.length ? c[c.length - 1] : null; if (Carte.grandTour(e.x, e.y, n, S.tick - e.bute < 12 ? -1 : f && d2(f[0], f[1], b[0], b[1]) < 9 ? 1 : 0)) { const p = Carte.auPres(e.x, e.y, x, y), q = p[p.length - 1]; if (!portM || distP(q[0], q[1], x, y) < portM - .1) { e.bute = S.tick; e.chm = p; return; } }
+    if (mur) { e.bute = S.tick; if (d2(e.x, e.y, b[0], b[1]) < 1.5 && distP(b[0], b[1], x, y) > distP(e.x, e.y, x, y) - .3) { e.chm = [[e.x, e.y]]; return; } } }   // déjà au pied du mur : on ne piétine pas
   e.chm = n;
 }
+const aPied = (e, x) => e.hum && !e.auto && !x.loin;    // loin : ordre donné sur la mini-carte
 function vise(e, x, y) { const l = distP(e.x, e.y, x, y); if (l > 0.01) { e.fx = (x - e.x) / l; e.fy = (y - e.y) / l; } }
 function suit(e, vit) {
   let r = vit * DT; const ax = e.x, ay = e.y;
@@ -360,7 +365,7 @@ function majChamp(e) {
     else if (!peutCibler(e, c)) { e.ordre = null; e.chm = null; return; }
     else if (enPortee(e, c)) { e.chm = null; vise(e, c.x, c.y); if (S.tick >= e.cd && !a(e, 'desarme')) lanceAttaque(e, c); return; }
     else if (o.auto) { e.ordre = null; return; }
-    if (!e.chm || S.tick % 9 === e.id % 9) va(e, c.x, c.y); if (peutBouger(e)) suit(e, e.st.vit);
+    if (!e.chm || S.tick % 9 === e.id % 9) va(e, c.x, c.y, e.hum && !e.auto, c.eq === 2 && e.role === 'jungle' ? (o.t === 'sort' ? defSort(e, o.k).port : e.st.portee + e.r * .5) + c.r : 0); if (peutBouger(e)) suit(e, e.st.vit);
   } else if (o.t === 'amv') {
     if (S.tick % 4 === e.id % 4) { const c = ciblePres(e, Math.max(e.st.portee + e.r, 4.5), o.c); if (c) { e.ordre = { t: 'att', id: c.id, suite: o }; return; } }
     if (!e.chm) { e.ordre = null; return; } if (peutBouger(e)) suit(e, e.st.vit);
@@ -493,9 +498,9 @@ function pas(actions) {
 /* ---------- actions des joueurs ---------- */
 const nb = v => typeof v === 'number' && isFinite(v) ? borne(v, -200, 400) : 0;
 const libere = e => { if (e.inc && (e.inc.rappel || e.inc.tele)) finInc(e, true); };
-ACT.mv = (e, x) => { if (e.mort) return; libere(e); e.arme = 0; if (e.cd > S.tick && e.armeN !== e.cd) { /* attaque annulée avant le coup */ } va(e, nb(x.x), nb(x.y)); e.ordre = { t: 'mv' }; };
+ACT.mv = (e, x) => { if (e.mort) return; libere(e); e.arme = 0; if (e.cd > S.tick && e.armeN !== e.cd) { /* attaque annulée avant le coup */ } va(e, nb(x.x), nb(x.y), aPied(e, x)); e.ordre = { t: 'mv' }; };
 ACT.att = (e, x) => { const c = E(x.id); if (e.mort || !c || c.eq === e.eq || !peutCibler(e, c)) return; libere(e); if (e.arme && e.armeC === c.id) { e.ordre = { t: 'att', id: c.id }; return; } e.arme = 0; e.chm = null; e.ordre = { t: 'att', id: c.id }; };
-ACT.amv = (e, x) => { if (e.mort) return; libere(e); if (!e.arme) { va(e, nb(x.x), nb(x.y)); } e.ordre = { t: 'amv', x: nb(x.x), y: nb(x.y) }; if (!e.chm) va(e, nb(x.x), nb(x.y)); };
+ACT.amv = (e, x) => { if (e.mort) return; libere(e); va(e, nb(x.x), nb(x.y), aPied(e, x)); const f = e.chm[e.chm.length - 1]; e.ordre = { t: 'amv', x: f[0], y: f[1] }; };
 ACT.stop = e => { if (e.mort) return; libere(e); e.ordre = null; e.chm = null; e.arme = 0; };
 ACT.s = (e, x) => { const k = x.k | 0; if (k < 0 || k > 3 || e.mort) return; libere(e); lanceSort(e, k, nb(x.x), nb(x.y), x.id | 0); };
 ACT.inv = (e, x) => { const s = e.inv[x.k ? 1 : 0]; if (e.mort || s.cd > S.tick || a(e, 'etourdi') || a(e, 'projete') || a(e, 'stase') || a(e, 'silence')) return; if (INVOQUE[s.k](e, nb(x.x), nb(x.y), E(x.id))) { s.cd = S.tick + sec(INVOC[s.k].cd); ev({ t: 'inv', c: e.id, k: s.k }); } };
