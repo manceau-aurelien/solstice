@@ -68,7 +68,7 @@ function nouvellePartie(o) {                          // o : { graine, diff, pla
   S = { tick: 0, sel: o.graine & 65535, rng: o.graine | 0, nid: 1, ents: [], proj: [], zones: [], diff: o.diff | 0, vague: 0, fini: -1, sang: 0, eq: [0, 1].map(() => ({ kills: 0, tours: 0, vouivre: 0, vtot: 0, colosse: 0, dragons: 0, ping: null })), camps: [], stats: [] };
   W.m.clear(); W.ev = []; W.ch = [];
   for (const q of [0, 1]) for (const s0 of STRUCT) {
-    const s = q ? tourne(s0) : s0, T = s.k === 't' ? TOURS[s.g] : null;
+    const s = q ? { ...tourne(s0), v: s0.v < 0 ? s0.v : 2 - s0.v } : s0, T = s.k === 't' ? TOURS[s.g] : null;
     ajoute({ t: s.k, eq: q, x: s.x, y: s.y, r: s.k === 't' ? 1.0 : s.k === 'i' ? 1.5 : 2.1, v: s.v, g: s.g || 0, vu: 3, fx: q ? -.7071 : .7071, fy: q ? -.7071 : .7071,
       b: { pvm: T ? T.pv : s.k === 'i' ? 3200 : 5000, ad: T ? T.ad : 0, arm: 45, res: 45, as: T ? 0.83 : 0, vit: 0, portee: T ? PORTEE_TOUR : 0, rpv: s.k === 'i' ? 8 : s.k === 'n' ? 6 : 0 } });
   }
